@@ -18,7 +18,6 @@ function start({products,whatsapp}){
   const phone = /^[1-9]\d{7,14}$/.test(whatsapp) && 'https://wa.me/'+whatsapp;
   if(phone) link($('footer .row'),'WhatsApp',phone);
   if(!items.length){
-    $('.hero p').textContent='Our first collection of everyday essentials is coming soon to MGS NEXUS.';
     $('.cta').textContent='Find us on Google';
     $('.cta').href=$('footer a').href;
     $('#products h2').textContent='Coming soon';
