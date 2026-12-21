@@ -21,6 +21,10 @@ button,.cta,article a{cursor:pointer;font-weight:bold}
 .cta,button:hover,button[aria-pressed=true]{background:#baff0a;color:#01091f;border-color:transparent}
 .cta{margin-top:14px}
 .cta:hover{background:white}
+footer .row{flex-wrap:wrap;gap:8px 28px}
+footer a{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+footer a span{color:#baff0a;font-weight:bold}
+footer a:focus-visible{outline:2px solid #baff0a;outline-offset:4px}
 main,section,footer{padding:58px 0}
 section{margin-top:48px;border-top:1px solid #ddd;padding-bottom:0}
 [hidden]{display:none}
