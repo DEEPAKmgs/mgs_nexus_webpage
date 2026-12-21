@@ -9,7 +9,7 @@ function add(parent,tag,text){
   return node;
 }
 function link(parent,label,url){
-  const a = add(parent,'a',label+' ↗');
+  const a = add(parent,'a',label);
   Object.assign(a,{href:url,target:'_blank',rel:'noopener noreferrer'});
   return a;
 }
@@ -18,7 +18,12 @@ function start({products,whatsapp}){
   const phone = /^[1-9]\d{7,14}$/.test(whatsapp) && 'https://wa.me/'+whatsapp;
   if(phone) link($('footer .row'),'WhatsApp',phone);
   if(!items.length){
-    $('[role=status]').textContent='Our first collection is coming soon. Follow MGS NEXUS on Google for launch updates.';
+    $('.hero p').textContent='Our first collection of everyday essentials is coming soon to MGS NEXUS.';
+    $('.cta').textContent='Find us on Google';
+    $('.cta').href=$('footer a').href;
+    $('#products h2').textContent='Coming soon';
+    $('[role=status]').textContent='We’re preparing our first collection. Each product will have photos, a short description and links to the marketplaces where you can buy it.';
+    $('#about p').textContent='MGS NEXUS is an e-commerce brand based in Vellore, Tamil Nadu. Our catalogue will let you browse everyday essentials without creating an account. You’ll complete your order with the seller you choose.';
     return;
   }
   let category='All';
@@ -76,7 +81,7 @@ function start({products,whatsapp}){
       const card=add(grid,'button','');
       Object.assign(add(card,'img',''),{src:p.images[0],alt:p.name,loading:'lazy'});
       add(card,'small',p.category);
-      add(card,'h3',p.name+' ↗');
+      add(card,'h3',p.name);
       add(card,'p',p.description);
       card.onclick=()=>location.hash='item-'+encodeURIComponent(p.id);
     }

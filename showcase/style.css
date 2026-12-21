@@ -42,3 +42,4 @@ nav{gap:12px;font-size:12px}.brand,strong{font-size:16px}
 h1{font-size:10.5vw}.hero p{margin:auto auto 6px;font-size:16px}
 main,footer{padding:34px 0}input{width:100%}
 }
+@media(max-width:480px){nav{font-size:14px;gap:16px;justify-content:center;flex-wrap:wrap;height:auto;padding:18px 0}nav .brand{flex:0 0 100%;text-align:center;font-size:20px}}
