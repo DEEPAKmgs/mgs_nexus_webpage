@@ -1,99 +1,161 @@
-const $ = selector => document.querySelector(selector);
-const dialog = $('dialog'), search = $('input'), article = $('article');
-const stores = {Meesho:'meesho.com', Flipkart:'flipkart.com', Amazon:'amazon.in'};
-const track = (event, data) => (window.dataLayer ||= []).push({event,...data});
-function add(parent,tag,text){
-  const node = document.createElement(tag);
-  node.textContent = text;
-  parent.append(node);
-  return node;
+'use strict';
+const $=s=>document.querySelector(s);
+const home=!$('.search'), dialog=$('#detail'), statusLine=$('[role=status]');
+const vendors=['Meesho','Flipkart','Amazon','WhatsApp'];
+const hosts=[['meesho.com','www.meesho.com'],['flipkart.com','www.flipkart.com','dl.flipkart.com','fkrt.it'],['amazon.in','www.amazon.in','amzn.in','amzn.to'],['wa.me','api.whatsapp.com']];
+function destination(p,i){
+  let raw=p.buyLinks?.[vendors[i].toLowerCase()];
+  if(typeof raw!=='string'||!/^https:\/\//i.test(raw)||/[\s\\]/.test(raw))return;
+  try{
+    const u=new URL(raw);
+    if(u.username||u.password||u.port||!hosts[i].includes(u.hostname)||u.pathname==='/')return;
+    if(i===3){
+      const number=u.hostname==='wa.me'?u.pathname.slice(1).replace(/\/$/,''):u.pathname==='/send'?u.searchParams.get('phone'):'';
+      if(!/^[1-9]\d{7,14}$/.test(number))return;
+      return 'https://wa.me/'+number+'?text='+encodeURIComponent('Hi MGS NEXus, I’m interested in '+p.name+' ('+p.id+'). Please confirm the price and availability.');
+    }
+    return u.href;
+  }catch{return}
 }
-function link(parent,label,url){
-  const a = add(parent,'a',label);
-  Object.assign(a,{href:url,target:'_blank',rel:'noopener noreferrer'});
-  return a;
+function node(parent,tag,text='',cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;el.className=cls;parent.append(el);return el;
 }
-function start({products,whatsapp}){
-  const items = products.filter(p=>p.active && p.images?.length);
-  const phone = /^[1-9]\d{7,14}$/.test(whatsapp) && 'https://wa.me/'+whatsapp;
-  if(phone) link($('footer .row'),'WhatsApp',phone);
+function photo(parent,src,alt){
+  const img=node(parent,'img');img.alt=alt;img.loading='lazy';
+  img.onerror=()=>{img.onerror=null;img.src='/logo.webp';img.alt='Photo unavailable – '+alt};
+  img.src=src;return img;
+}
+const rupees=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+function price(parent,p){
+  const box=node(parent,'div',rupees(p.sellingPrice),'prices');
+  if(p.mrp>p.sellingPrice)node(box,'del',rupees(p.mrp));
+}
+const productPath=p=>'#item-'+encodeURIComponent(p.id);
+const item=p=>({item_id:p.id,item_name:p.name,item_category:p.category,price:p.sellingPrice});
+const measure=(name,p,extra={})=>metrics.send(name,{product_id:p.id,...extra},{currency:'INR',value:p.sellingPrice,items:[item(p)]});
+function detail(p){
+  const box=$('.content');box.replaceChildren();
+  const left=node(box,'div'),right=node(box,'div');
+  const image=photo(node(left,'div','','gallery'),p.images[0],p.name);
+  if(p.images.length>1){
+    const thumbs=node(left,'div','','thumbs');
+    p.images.forEach((src,i)=>{
+      const button=node(thumbs,'button');
+      button.setAttribute('aria-pressed',String(i===0));
+      photo(button,src,'Photo '+(i+1));
+      button.onclick=()=>{
+        image.src=src;image.alt=p.name+' – photo '+(i+1);
+        for(const b of thumbs.children)b.setAttribute('aria-pressed',String(b===button));
+      };
+    });
+  }
+  node(right,'small',p.category+' / '+p.id);
+  node(right,'h2',p.name).id='itemName';price(right,p);
+  if(p.description)node(right,'p',p.description);
+  node(right,'h3','Choose where to buy');
+  vendors.forEach((label,i)=>{
+    const url=destination(p,i), key=label.toLowerCase();
+    const option=node(right,url?'a':'button','','option '+key);
+    node(option,'b',['m','F','a','☏'][i]).setAttribute('aria-hidden','true');
+    node(option,'span','Buy on '+label);
+    if(url){
+      Object.assign(option,{href:url,rel:'noopener noreferrer',target:'_blank'});
+      option.onclick=e=>{
+        if(window.MGS_DEMO){e.preventDefault();$('.note').textContent='Demo only · '+label+' selected. No order was placed.'}
+        measure('platform_click',p,{platform:key});
+      };
+    }else{option.disabled=true;node(option,'i','Unavailable')}
+  });
+  node(right,'p','Confirm final price and delivery with your chosen seller.','note');
+  const share=node(right,'button','Share product','share');
+  share.onclick=async()=>{
+    const url=location.href;
+    try{
+      if(navigator.share)await navigator.share({title:p.name,url});
+      else {await navigator.clipboard.writeText(url);share.textContent='Link copied'}
+      metrics.send('share',{item_id:p.id,content_type:'product'});
+    }catch(e){if(e.name!=='AbortError')share.textContent=url}
+  };
+  dialog.showModal();dialog.scrollTop=0;
+  measure('view_item',p);
+}
+function card(p){
+  const article=node($('#cards'),'article','','card');
+  const a=node(article,'a','','photo');a.href=productPath(p);
+  photo(a,p.images[0],p.name);
+  const discount=Math.floor(100*(p.mrp-p.sellingPrice)/p.mrp);
+  if(discount>0)node(a,'span',discount+'% OFF','discount');
+  node(article,'small',p.category);
+  const title=node(node(article,'h3'),'a',p.name);title.href=a.href;
+  price(article,p);
+  const canBuy=vendors.some((_,i)=>destination(p,i));
+  const buy=node(article,'button',canBuy?'Buy Now':'Currently unavailable','buy');
+  buy.disabled=!canBuy;
+  buy.onclick=()=>{measure('buy_now_click',p);location.hash=productPath(p)};
+  a.onclick=title.onclick=()=>measure('select_item',p);
+}
+function start(data){
+  metrics.init(data.analytics);
+  const items=data.products.filter(p=>p.active===true&&p.images?.length);
   if(!items.length){
-    $('.cta').textContent='Find us on Google';
-    $('.cta').href=$('footer a').href;
-    $('#products h2').textContent='Coming soon';
-    $('[role=status]').textContent='We’re preparing our first collection. Each product will have photos, a short description and links to the marketplaces where you can buy it.';
-    $('#about p').textContent='MGS NEXUS is an e-commerce brand based in Vellore, Tamil Nadu. Our catalogue will let you browse everyday essentials without creating an account. You’ll complete your order with the seller you choose.';
+    if(home){
+      $('.cta').textContent='Find us on Google';$('.cta').href=$('footer a').href;
+      $('#products h2').textContent='Coming soon';$('.all').hidden=true;
+    }else{$('.tools').hidden=$('.search').hidden=true}
+    statusLine.textContent='We’re preparing our first collection. Check back soon for new arrivals.';
     return;
   }
-  let category='All';
-  search.hidden=false;
-  function detail(p){
-    article.replaceChildren();
-    const image=add(article,'img','');
-    function show(i){
-      image.src=p.images[i];
-      image.alt=p.name+' — photo '+(i+1);
+  const categories=[...new Set(items.map(p=>p.category))];
+  let category=new URLSearchParams(location.search).get('category');
+  if(!categories.includes(category))category='';
+  let limit=12;
+  function render(){
+    const grid=$('#cards');grid.replaceChildren();
+    let list=items.filter(p=>p.featured).slice(0,8);
+    if(home){
+      if(!list.length){$('#products h2').textContent='Latest products';list=items.slice(-8).reverse()}
+      statusLine.hidden=true;
+    }else{
+      const query=$('input').value.toLowerCase().trim();
+      list=items.filter(p=>(!category||p.category===category)&&[p.name,p.id,p.description,p.category].join(' ').toLowerCase().includes(query));
+      const sort=$('select').value;
+      if(sort==='new')list.sort((a,b)=>b.id.localeCompare(a.id,'en',{numeric:true}));
+      else list.sort((a,b)=>sort==='featured'?Number(b.featured)-Number(a.featured):(a.sellingPrice-b.sellingPrice)*(sort==='low'?1:-1));
+      for(const btn of $('#filters').children)btn.setAttribute('aria-pressed',String(btn.value===category));
+      statusLine.textContent=list.length?list.length+' product'+(list.length===1?'':'s'):'No matching products. Try a different search or category.';
+      $('#more').hidden=list.length<=limit;list=list.slice(0,limit);
     }
-    show(0);
-    if(p.images.length>1) p.images.forEach((_,i)=>add(article,'button','Photo '+(i+1)).onclick=()=>show(i));
-    add(article,'h2',p.name);
-    add(article,'small',p.id+' / '+p.category);
-    add(article,'p',p.description);
-    const list=add(article,'ul','');
-    for(const feature of p.features||[]) add(list,'li',feature);
-    for(const [store,domain] of Object.entries(stores)){
-      let url;
-      try{url=new URL(p[store.toLowerCase()])}catch{continue}
-      if(url.protocol!=='https:' || ![domain,'www.'+domain].includes(url.hostname)) continue;
-      link(article,'Buy on '+store,url.href).onclick=()=>track(store.toLowerCase()+'_click',{product_id:p.id});
+    list.forEach(card);
+    if(list.length)metrics.send('view_item_list',{item_list_name:home?'Home':category||'All'},{items:list.slice(0,200).map(item)});
+  }
+  if(home){
+    $('#categories').hidden=false;
+    for(const c of categories){
+      const a=node($('#tiles'),'a');a.href='/products?category='+encodeURIComponent(c);
+      photo(a,data.categories?.find(x=>x.name===c)?.image||items.find(p=>p.category===c).images[0],'');
+      node(a,'span',c);
     }
-    if(phone && p.whatsapp) link(article,'Order on WhatsApp',phone+'?text='+encodeURIComponent('Hi MGS NEXUS, please confirm the price and availability of '+p.name+' ('+p.id+').')).onclick=()=>track('whatsapp_click',{product_id:p.id});
-    if(!article.querySelector('a')) add(article,'p','Ordering is currently unavailable.');
-    const share=add(article,'button','Share product');
-    share.onclick=async()=>{
-      const url=location.href;
-      try{
-        if(navigator.share) await navigator.share({title:p.name,url});
-        else {await navigator.clipboard.writeText(url);share.textContent='Link copied'}
-        track('share',{product_id:p.id});
-      }catch(e){if(e.name!=='AbortError') share.textContent=url}
-    };
-    dialog.showModal();
-    dialog.scrollTop=0;
-    track('view_item',{ecommerce:{items:[{item_id:p.id,item_name:p.name}]}});
+  }else{
+    const reset=()=>{limit=12;render()};
+    for(const c of ['',...categories]){
+      const b=node($('#filters'),'button',c||'All');b.value=c;
+      b.onclick=()=>{
+        category=c;history.replaceState(null,'',location.pathname+(c?'?category='+encodeURIComponent(c):''));reset();
+        metrics.send('category_filter',{category:c||'All'});
+      };
+    }
+    $('input').oninput=reset;$('select').onchange=reset;
+    $('#more').onclick=()=>{limit+=12;render()};
   }
   function route(){
-    const item=items.find(p=>location.hash==='#item-'+encodeURIComponent(p.id));
-    if(item) detail(item);
-    else dialog.close();
+    const p=items.find(p=>location.hash===productPath(p));
+    if(p)detail(p);else dialog.close();
   }
-  dialog.onclose=()=>{if(location.hash.startsWith('#item-')) history.replaceState(null,'','#products')};
-  window.addEventListener('hashchange',route);
-  function render(){
-    const grid=$('#cards');
-    grid.replaceChildren();
-    for(const btn of $('#filters').children) btn.setAttribute('aria-pressed',btn.textContent===category);
-    const query=search.value.trim().toLowerCase();
-    for(const p of items){
-      if(category!=='All' && p.category!==category) continue;
-      if(![p.name,p.category,p.id,p.description].join(' ').toLowerCase().includes(query)) continue;
-      const card=add(grid,'button','');
-      Object.assign(add(card,'img',''),{src:p.images[0],alt:p.name,loading:'lazy'});
-      add(card,'small',p.category);
-      add(card,'h3',p.name);
-      add(card,'p',p.description);
-      card.onclick=()=>location.hash='item-'+encodeURIComponent(p.id);
-    }
-    $('[role=status]').textContent=grid.childElementCount ? grid.childElementCount+' results' : 'No matches. Try another category or search term.';
-  }
-  for(const name of new Set(['All',...items.map(p=>p.category)])){
-    add($('#filters'),'button',name).onclick=()=>{category=name;render();track('view_item_list',{item_list_name:name})};
-  }
-  search.oninput=render;
-  search.onchange=()=>track('search',{search_term:search.value});
-  render();
-  route();
+  $('.close').onclick=()=>dialog.close();
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+  dialog.onclose=()=>{if(location.hash.startsWith('#item-'))history.replaceState(null,'',location.pathname+location.search)};
+  window.addEventListener('hashchange',route);render();route();
 }
-fetch('catalogue.json').then(r=>r.json()).then(start).catch(()=>{
-  $('[role=status]').textContent='Unable to load the collection. Please refresh the page.';
-});
+(window.MGS_DEMO?Promise.resolve(window.MGS_DEMO):fetch('/catalogue.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}))
+  .then(start).catch(()=>{statusLine.hidden=false;statusLine.textContent='We couldn’t load the collection. Please refresh or contact us below.'});
