@@ -70,7 +70,7 @@ function detail(p){
   node(right,'p','Confirm final price and delivery with your chosen seller.','note');
   const share=node(right,'button','Share product','share');
   share.onclick=async()=>{
-    const url=location.href;
+    const url=location.origin+"/p/"+encodeURIComponent(p.id);
     try{
       if(navigator.share)await navigator.share({title:p.name,url});
       else {await navigator.clipboard.writeText(url);share.textContent='Link copied'}
@@ -149,12 +149,14 @@ function start(data){
     $('#more').onclick=()=>{limit+=12;render()};
   }
   function route(){
+    const shared=location.pathname.match(/^\/p\/([a-zA-Z0-9_-]+)\/?$/)?.[1];
+    if(shared&&!location.hash){const item=items.find(p=>p.id===shared);if(item){detail(item);return}}
     const p=items.find(p=>location.hash===productPath(p));
     if(p)detail(p);else dialog.close();
   }
   $('.close').onclick=()=>dialog.close();
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
-  dialog.onclose=()=>{if(location.hash.startsWith('#item-'))history.replaceState(null,'',location.pathname+location.search)};
+  dialog.onclose=()=>{if(location.pathname.startsWith('/p/'))history.replaceState(null,'','/products');else if(location.hash.startsWith('#item-'))history.replaceState(null,'',location.pathname+location.search)};
   window.addEventListener('hashchange',route);render();route();
 }
 (window.MGS_DEMO?Promise.resolve(window.MGS_DEMO):fetch('/catalogue.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}))

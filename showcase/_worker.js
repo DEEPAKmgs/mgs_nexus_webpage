@@ -1,7 +1,7 @@
-// One dedicated KV namespace for this catalogue. Only /catalogue.json reaches the Worker.
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.pathname.startsWith("/p/"))return productPage(request,env,url);
     if(url.pathname!=='/catalogue.json')return env.ASSETS.fetch(request);
     const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
     try {
@@ -30,3 +30,33 @@ export default {
     }catch{return json({error:'Storage unavailable'},503)}
   }
 };
+
+async function productPage(request,env,url){
+  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405});
+  const id=url.pathname.match(/^\/p\/([a-zA-Z0-9_-]+)\/?$/)?.[1];
+  const data=id&&await env.CATALOGUE.get('published','json');
+  const p=data?.products?.find(item=>item.active===true&&item.id===id);
+  if(!p)return new Response('Product unavailable',{status:404});
+  const page=await env.ASSETS.fetch(new Request(new URL('/products',url)));
+  if(!page.ok)return page;
+  const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const title=escape(p.name+' · ₹'+p.sellingPrice.toLocaleString('en-IN'));
+  const description=escape((p.description||p.category).slice(0,160)+' · '+id+' · MGS NEXUS');
+  const image=escape(p.images[0].replace('/image/upload/f_auto,q_auto,c_limit,w_1080,h_1080/','/image/upload/c_pad,w_600,h_600,b_white,f_jpg,q_75/'));
+  const link=escape(url.origin+'/p/'+id);
+  const meta=`<title>${title} | MGS NEXUS</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${link}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MGS NEXUS">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${image}">
+<meta property="og:url" content="${link}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${image}">`;
+  const html=(await page.text()).replace(/<title>.*?<\/title>\s*<meta name="description"[^>]*>/,()=>meta);
+  return new Response(request.method==='HEAD'?null:html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+}
