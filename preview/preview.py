@@ -21,3 +21,15 @@ Path('preview/demo.json').write_text(json.dumps(data))
 html=(site/'products.html').read_text().replace('<body>','<body><div style="text-align:center;padding:8px;background:#baff0a;font-weight:bold">Preview only · Sample products and prices · Ordering disabled</div>').replace('href="/"','href="#products"').replace('href="/products"','href="#products"').replace('href="/#about"','href="#contact"').replace('href="/logo.webp"','href="data:,"').replace('<link rel="stylesheet" href="/style.css">','<style>'+(site/'style.css').read_text()+'</style>')
 html=html.replace('<script src="/metrics.js"></script>','<script>window.MGS_DEMO='+json.dumps(data)+';\n'+(site/'metrics.js').read_text()+'</script>').replace('<script src="/app.js"></script>','<script>'+(site/'app.js').read_text().replace('href:url,rel:',"href:'#demo',rel:")+'</script>').replace("history.replaceState(null,'',location.pathname+(c?'?category='+encodeURIComponent(c):''));",'')
 Path('preview/MGS-NEXus-Preview.html').write_text(html)
+# Optional isolated preview deployment. No credentials, tracking IDs or working order URLs.
+import zipfile
+with zipfile.ZipFile('preview/MGS-Review.zip','w',zipfile.ZIP_DEFLATED) as archive:
+ for name in ('logo.webp','style.css','metrics.js'):
+  archive.write(site/name,name)
+ for page in ('index.html','products.html'):
+  archive.writestr(page,(site/page).read_text().replace('<body>','<body><div style="background:#baff0a;text-align:center;padding:6px">Preview only · Sample products and prices · Ordering disabled</div>'))
+ archive.writestr('catalogue.json',json.dumps(data))
+ archive.writestr('app.js',(site/'app.js').read_text().replace('if(window.MGS_DEMO){','if(true){').replace('href:url,rel:',"href:'#demo',rel:"))
+ archive.writestr('_headers',(site/'_headers').read_text().replace('/*\n','/*\n  X-Robots-Tag: noindex\n',1))
+ archive.writestr('robots.txt','User-agent: *\nDisallow: /\n')
+ archive.write('tests/layout.html','checks.html')

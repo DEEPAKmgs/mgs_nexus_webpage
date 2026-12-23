@@ -41,8 +41,36 @@ assert.match(destination(p,3),/MGS001/);assert.equal(destination(p,1),undefined)
 assert.equal(destination({...p,buyLinks:{amazon:'https://www.amazon.in.evil.test/p'}},2),undefined);
 assert.equal(destination(p,2),p.buyLinks.amazon);
 const mockSheet={getRange(){return {getValue(){return ''},setValue(v){mock.photo=v}}}};
-Object.assign(mock,{Utilities:{getUuid:()=> 'unique',DigestAlgorithm:{},Charset:{},computeDigest:()=>[1,-1]},UrlFetchApp:{fetch:(url,options)=>{assert.match(url,/cloudinary.com\/v1_1\/demo\/image\/upload/);assert.equal(options.payload.signature,'01ff');return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({secure_url:rows['Product Images'][0][1],public_id:options.payload.public_id})}}},mockSheet});
+Object.assign(mock,{Utilities:{getUuid:()=> 'unique',DigestAlgorithm:{},Charset:{},computeDigest:()=>[1,-1]},UrlFetchApp:{fetch:(url,options)=>{assert.match(url,/cloudinary.com\/v1_1\/demo\/image\/upload/);assert.equal(options.payload.signature,'01ff');assert.equal(options.payload.asset_folder,'MGS-NEXUS/MGS001');assert.equal(options.payload.overwrite,'false');return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({secure_url:rows['Product Images'][0][1],public_id:options.payload.public_id})}}},mockSheet});
 const upload=runInNewContext(code+";row_=()=>2;locked_=fn=>fn();dirty_=()=>{};uploadPhoto", {...mock,PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'demo'})},SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>mockSheet})}});
 assert.match(upload('MGS001',1,'data:image/webp;base64,abcd'),/f_auto/);
 assert.match(mock.photo,/w_1080/);
 console.log('PASS: export, IDs, invalid URLs, duplicate rows, drafts, prices, categories, no-link state, mock upload, authenticated KV write/read, empty protection, consent, event formats, WhatsApp');
+const catSheet={getLastRow:()=>1000,getRange:i=>({getValues:()=>i===1?[['Category ID','Category name','Image URL','Active']]:[['CAT001','Kitchen','',true],...Array(998).fill(['','','',false])]})};
+const getRows=runInNewContext(code+';rows_',{SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>catSheet})}});
+assert.equal(getRows('Categories').length,1);
+console.log('PASS: unused checkbox rows are ignored');
+const props=new Map([['PUBLISH_TOKEN','test-credential'],['dirty','1']]);
+let saves=0, editDuringPublish=false, failing=false, snapshot=data;
+const config={
+  PropertiesService:{getScriptProperties:()=>({
+    getProperty:k=>props.get(k),deleteProperty:k=>props.delete(k),
+    setProperties:o=>Object.entries(o).forEach(([k,v])=>props.set(k,v)),setProperty:(k,v)=>props.set(k,v)
+  })},
+  Utilities:{getUuid:()=>String(saves+1)},
+  UrlFetchApp:{fetch:(url,options)=>{
+    assert.equal(options.method,'put');assert.equal(options.headers.Authorization,'Bearer test-credential');
+    saves++;
+    if(editDuringPublish)props.set('dirty','9');
+    return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({saved:String(saves),count:JSON.parse(options.payload).products.length})};
+  }},
+  current:()=>{if(failing)throw Error('Bad price');return {data:snapshot,warnings:[]}}
+};
+const auto=runInNewContext(code+';locked_=fn=>fn();read_=current;autoPublish',config);
+auto();assert.equal(saves,1);assert.equal(props.has('dirty'),false);
+auto();assert.equal(saves,1);
+props.set('dirty','2');editDuringPublish=true;auto();assert.equal(saves,2);assert.equal(props.get('dirty'),'9');
+failing=true;auto();assert.equal(saves,2);assert.match(props.get('lastStatus'),/Bad price/);
+failing=false;snapshot={products:[]};auto();assert.equal(saves,2);assert.equal(props.has('dirty'),false);
+assert.match(props.get('lastStatus'),/manual confirmation/);
+console.log('PASS: scheduled publish, concurrent edits, validation failure and empty publication hold');

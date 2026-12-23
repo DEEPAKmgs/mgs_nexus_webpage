@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><title>Catalogue layout checks</title>
+<meta name="robots" content="noindex"><style>body{font:16px Arial;padding:20px}iframe{border:0}li{margin-bottom:12px}</style>
+<h1>Catalogue layout checks</h1><ol></ol><p role="status">Running…</p>
+<script>
+(async()=>{
+  const status=document.querySelector('p'), results=document.querySelector('ol');
+  let fails=0;
+  for(const width of [320,390,768,1440]){
+    const frame=document.createElement('iframe');
+    frame.width=width;frame.height=844;
+    const line=document.createElement('li');results.append(line);
+    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+    const ready=new Promise(resolve=>frame.onload=resolve);
+    frame.src='/products';document.body.append(frame);await ready;
+    const root=frame.contentDocument,win=frame.contentWindow,one=s=>root.querySelector(s),all=s=>root.querySelectorAll(s);
+    async function until(fn){for(let i=0;i<120;i++){if(fn())return true;await new Promise(done=>setTimeout(done,75))}return false}
+    try{
+      check(await until(()=>all('.card').length===8),'Sample load');
+      check(root.documentElement.scrollWidth<=width,'Grid overflow');
+      one('.buy').click();
+      check(await until(()=>one('dialog[open]')),'Dialog');
+      check(all('.option').length===4&&all('.option:disabled').length===1,'Availability');
+      check(one('dialog').scrollWidth<=one('dialog').clientWidth,'Dialog overflow');
+      one('.thumbs button:last-child').click();
+      check(one('.thumbs button:last-child').getAttribute('aria-pressed')==='true','Second photo');
+      one('.close').click();
+      check(await until(()=>!win.location.hash),'Close');
+      one('input').value='tote';one('input').dispatchEvent(new Event('input'));
+      check(all('.card').length===2,'Search');
+      one('select').value='high';one('select').dispatchEvent(new Event('change'));
+      check(one('.card h3').textContent==='Everyday tote'&&one('.buy').disabled,'Sort and disabled buying');
+      one('input').value='';one('input').dispatchEvent(new Event('input'));
+      one('button[value="Electronics"]').click();check(all('.card').length===2,'Filter');
+      line.textContent=width+' px passed · grid, purchase options, dialog, photos, search, sort, category and inactive buttons';
+    }catch(e){line.textContent=width+' px failed · '+e.message;fails++}
+    frame.remove();
+  }
+  status.textContent=fails?'Failed layouts: '+fails:'All four layouts passed';
+})()
+</script></html>

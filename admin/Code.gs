@@ -45,8 +45,8 @@ function setup(){
     p.getRange('C2:C').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(c.getRange('B2:B'),true).setAllowInvalid(false).build());
     p.getRange('D2:E').setNumberFormat('"₹"#,##0.00').setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThan(0).setAllowInvalid(false).build());
     p.setColumnWidth(8,320);p.setColumnWidths(4,4,114);
-    if(!c.getLastRow()||c.getLastRow()===1){
-      ['Kitchen','Home Essentials','Electronics','Accessories'].forEach((n,i)=>c.appendRow(['CAT00'+(i+1),n,'',true]));
+    if(!rows_('Categories').length){
+      c.getRange(2,1,4,4).setValues(['Kitchen','Home Essentials','Electronics','Accessories'].map((n,i)=>['CAT00'+(i+1),n,'',true]));
     }
     if(!props_().getProperty('PUBLISH_TOKEN'))props_().setProperty('PUBLISH_TOKEN',Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,''));
     ss.setActiveSheet(p);
@@ -56,7 +56,10 @@ function setup(){
 function rows_(name){
   const t=tab_(name),h=HEADERS_[name];
   if(!t||t.getRange(1,1,1,h.length).getValues()[0].join('|')!==h.join('|'))throw Error('Check setup and headers on '+name);
-  return t.getLastRow()<2?[]:t.getRange(2,1,t.getLastRow()-1,h.length).getValues();
+  const rows=t.getLastRow()<2?[]:t.getRange(2,1,t.getLastRow()-1,h.length).getValues();
+  // Sheets initializes checkbox ranges to false, even in unused rows.
+  while(rows.length&&!rows[rows.length-1].some(v=>v!==''&&v!==false))rows.pop();
+  return rows;
 }
 function next_(prefix,rows){
   let n=Number(props_().getProperty(prefix)||0);
@@ -137,7 +140,7 @@ function validateProducts(){
   ui_().alert(v.data.products.length+' products ready. '+v.warnings.join('\n'));
 }
 function save_(allowEmpty){
-  const store=props_(),token=store.getProperty('PUBLISH_TOKEN');
+  const store=props_(),token=store.getProperty('PUBLISH_TOKEN'),stamp=store.getProperty('dirty');
   if(!token)throw Error('Run setup first');
   const {data,warnings}=read_();
   if(!data.products.length&&!allowEmpty)return 'empty';
@@ -148,7 +151,7 @@ function save_(allowEmpty){
   const result=JSON.parse(response.getContentText());
   if(result.saved!==data.version||result.count!==data.products.length)throw Error('No matching publication receipt');
   store.setProperties({lastVersion:data.version,lastStatus:'Saved '+result.count+' products at '+new Date().toISOString()});
-  store.deleteProperty('dirty');
+  if(store.getProperty('dirty')===stamp)store.deleteProperty('dirty');
   return store.getProperty('lastStatus')+'\n'+warnings.join('\n');
 }
 function publishNow(){
@@ -164,7 +167,10 @@ function autoPublish(){
   if(!stamp||Date.now()-Number(stamp)<60000)return;
   try{locked_(()=>{
     if(store.getProperty('dirty')!==stamp)return;
-    if(save_(false)==='empty')store.setProperty('lastStatus','Empty catalogue held for manual confirmation');
+    if(save_(false)==='empty'){
+      store.setProperty('lastStatus','Empty catalogue held for manual confirmation');
+      if(store.getProperty('dirty')===stamp)store.deleteProperty('dirty');
+    }
   })}catch(e){store.setProperty('lastStatus','Automatic update paused. '+e.message)}
 }
 function checkLive(){
@@ -209,8 +215,10 @@ function createProduct(d){
     const mrp=Number(d.mrp),price=Number(d.price);
     if(!(price>0&&mrp>=price))throw Error('Check prices.');
     const id=next_('MGS',rows_('Products'));
-    tab_('Products').appendRow([id,d.name.trim(),d.category,mrp,price,d.featured===true,false,d.description.trim()]);
-    sync_();dirty_();tab_('Products').getRange(tab_('Products').getLastRow(),1).activate();
+    const row=rows_('Products').length+2,p=tab_('Products');
+    if(row>p.getMaxRows())p.insertRowsAfter(p.getMaxRows(),100);
+    p.getRange(row,1,1,8).setValues([[id,d.name.trim(),d.category,mrp,price,d.featured===true,false,d.description.trim()]]);
+    sync_();dirty_();book_().setActiveSheet(p);p.getRange(row,1).activate();
     return id+' saved as a draft. Upload photos, add links, then tick Active in Products.';
   });
 }
@@ -237,9 +245,11 @@ function uploadPhoto(id,slot,file){
   const s=props_(),cloud=s.getProperty('CLOUD_NAME'),key=s.getProperty('CLOUD_KEY'),secret=s.getProperty('CLOUD_SECRET');
   if(!cloud||!key||!secret)throw Error('Set Cloudinary details in Connections and automation.');
   const public_id='MGS-NEXUS/'+id+'/photo-'+slot+'-'+Utilities.getUuid(), timestamp=Math.floor(Date.now()/1000);
-  const signed='public_id='+public_id+'&timestamp='+timestamp+secret;
+  const asset_folder='MGS-NEXUS/'+id;
+  const signed='asset_folder='+asset_folder+'&overwrite=false&public_id='+public_id+'&timestamp='+timestamp+secret;
   const signature=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,signed,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
-  const r=UrlFetchApp.fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/upload',{method:'post',payload:{api_key:key,file,public_id,timestamp:String(timestamp),signature},followRedirects:false,muteHttpExceptions:true});
+  const r=UrlFetchApp.fetch('https://api.cloudinary.com/v1_1/'+cloud+'/image/upload',{method:'post',payload:{api_key:key,file,asset_folder,overwrite:'false',public_id,timestamp:String(timestamp),signature},followRedirects:false,muteHttpExceptions:true});
+  if(r.getResponseCode()===403)throw Error('Cloudinary denied the upload. Check Contributor access on the MGS-NEXUS folder.');
   if(r.getResponseCode()!==200)throw Error('Cloudinary upload failed ('+r.getResponseCode()+'). Check account and keys.');
   const result=JSON.parse(r.getContentText());
   if(result.public_id!==public_id)throw Error('Upload receipt did not match');
@@ -307,8 +317,17 @@ async function start(){
    v.forEach((url,i)=>option(slot,(i+1)+(url?' · replace existing':' · empty'),i+1));
    slot.value=Math.max(1,v.indexOf('')+1);
    const files=field('Select up to five photos','file');files.multiple=true;files.accept='image/jpeg,image/png,image/webp';area.append(files.parentNode);
+   const selection=add('p','Choose photos above or paste a copied photo into this dialog.',area);
+   let pasted=[];
+   document.onpaste=e=>{
+     const list=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'));
+     if(!list.length)return;
+     e.preventDefault();files.value='';pasted=list;
+     selection.textContent=pasted.length+' pasted photo(s) ready to upload.';
+   };
+   files.onchange=()=>{pasted=[];selection.textContent=files.files.length+' selected photo(s).'};
    action('Upload and save photos',async()=>{
-     const list=Array.from(files.files),pos=Number(slot.value);
+     const list=pasted.length?pasted:Array.from(files.files),pos=Number(slot.value);
      if(!list.length||pos+list.length>6)throw Error('Check the number of free photo positions.');
      if(v.slice(pos-1,pos-1+list.length).some(Boolean)&&!confirm('Replace the photos in these slots?'))throw Error('Upload cancelled');
      pick.disabled=true;
