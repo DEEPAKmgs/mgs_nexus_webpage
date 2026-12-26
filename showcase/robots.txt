@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mgsnexus.pages.dev/sitemap.xml

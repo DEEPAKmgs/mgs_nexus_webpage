@@ -1,6 +1,18 @@
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.pathname==='/sitemap.xml'){
+      if(!['HEAD','GET'].includes(request.method))return new Response(null,{status:405});
+      const catalogue=await env.CATALOGUE.get('published','json');
+      if(!catalogue?.products)return new Response(null,{status:503});
+      const paths=new Set(['/','/products']);
+      for(const item of catalogue.products){
+        if(item.active===true && /^[a-zA-Z0-9_-]+$/.test(item.id||''))paths.add('/p/'+item.id);
+      }
+      const entries=Array.from(paths,path=>'<url><loc>https://mgsnexus.pages.dev'+path+'</loc></url>').join('');
+      const xml='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+entries+'</urlset>';
+      return new Response(request.method==='HEAD'?null:xml,{headers:{'content-type':'application/xml; charset=utf-8','cache-control':'no-store'}});
+    }
     if(url.pathname.startsWith("/p/"))return productPage(request,env,url);
     if(url.pathname!=='/catalogue.json')return env.ASSETS.fetch(request);
     const json=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
@@ -44,7 +56,13 @@ async function productPage(request,env,url){
   const description=escape((p.description||p.category).slice(0,160)+' · '+id+' · MGS NEXUS');
   const image=escape(p.images[0].replace('/image/upload/f_auto,q_auto,c_limit,w_1080,h_1080/','/image/upload/c_pad,w_600,h_600,b_white,f_jpg,q_75/'));
   const link=escape(url.origin+'/p/'+id);
-  const meta=`<title>${title} | MGS NEXUS</title>
+  const schema=JSON.stringify({
+    '@context':'https://schema.org','@type':'Product',sku:id,name:p.name,
+    image:p.images,description:p.description||p.category,category:p.category,
+    url:link,offers:{'@type':'Offer',url:link,price:p.sellingPrice,priceCurrency:'INR'}
+  }).replaceAll('<','\\u003c');
+  const meta=`<script type="application/ld+json">${schema}</script>
+<title>${title} | MGS NEXUS</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${link}">
 <meta property="og:type" content="website">
