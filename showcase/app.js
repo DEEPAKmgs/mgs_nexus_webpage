@@ -126,7 +126,14 @@ function highlights(data,items){
   control('Previous slide','‹',()=>show(i-1));
   slides.forEach((_,k)=>dots.push(control('Slide '+(k+1),'●',()=>show(k))));
   control('Next slide','›',()=>show(i+1));
-  const pause=control('Toggle autoplay',paused?'▶':'Ⅱ',()=>{paused=!paused;pause.textContent=paused?'▶':'Ⅱ';show(i)});
+  const pause=control('Pause slideshow','',()=>{paused=!paused;syncControl();show(i)});
+  pause.className='autoplay';
+  pause.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><g class="bars"><rect x="4" y="3" width="4" height="14" rx="1.5"/><rect x="12" y="3" width="4" height="14" rx="1.5"/></g><path class="play" d="M5 4Q5 2 7 3L17 9Q19 10 17 11L7 17Q5 18 5 16Z"/></svg>';
+  function syncControl(){
+    pause.classList.toggle('paused',paused);
+    pause.setAttribute('aria-label',paused?'Play slideshow':'Pause slideshow');
+  }
+  syncControl();
   box.ontouchstart=e=>start=e.touches[0].clientX;
   box.ontouchend=e=>{let dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>50)show(i-Math.sign(dx))};
   wrap.onfocusin=()=>clearTimeout(timer);wrap.onfocusout=()=>show(i)
