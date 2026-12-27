@@ -132,3 +132,7 @@ footer .row{flex-wrap:wrap;gap:16px;font-size:14px}footer a{overflow-wrap:anywhe
 .slide{width:100%;min-height:clamp(330px,83vw,410px);justify-content:start;padding:24px 0 120px}.slide p{font-size:14px;max-width:70%}.slide .cta{font-size:13px;padding:10px 15px;margin-top:5px}
 #tiles{gap:12px 8px}#tiles a{font-size:12px}#tiles img{aspect-ratio:1.12}.card{padding:0 7px 9px}.photo{margin:0 -7px 7px}.all{font-size:12px;padding:6px 10px}.card h3{font-size:15px}
 }
+.top form input{background:white;color:var(--ink);padding:10px 18px;border-radius:30px}.top form input::placeholder{color:#53627c}.top form input:focus{box-shadow:0 0 0 3px var(--lime)}
+.slide p{color:#e7eefc}.slide strong{color:white}.slide{overflow-wrap:anywhere}
+@media(min-width:901px){#slider{background-size:cover,auto 104%}}
+@media(max-width:680px){.slide p,.slide strong{background:#031129bc;border-radius:6px;padding:4px 7px}}
