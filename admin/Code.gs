@@ -410,7 +410,7 @@ function designData_(data){
   return {type,heading,sub,image:image?image_(image):'',button,url,start:date(a),end:date(b),order,active:true}
  });
  data.reviews=tab_('Reviews').getDataRange().getValues().slice(1).filter(r=>r[7]===true).map(([id,name,rating,text,platform,product,day])=>{
-  if(!name||!text||!platform||!Number.isInteger(rating)||rating<1||rating>5)throw Error('Check review '+id);
+  if(!name||!text||!platform||!Number.isFinite(rating)||rating<1||rating>5)throw Error('Check review '+id+' - enter a name, a numeric rating from 1 to 5 (e.g. 4.5), review text and platform.');
   return {name:String(name),rating,text:String(text),platform:String(platform),product,date:date(day)}
  })
 }

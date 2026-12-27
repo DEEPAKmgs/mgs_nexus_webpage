@@ -86,10 +86,10 @@ try{wishes=new Set(JSON.parse(localStorage.getItem('mgs.wishes')||'[]'))}catch{}
 function highlights(data,items){
  const box=$('#slider');if(!box)return;
  const shops=vendors.slice(0,3).filter((_,i)=>items.some(p=>destination(p,i)));
- const reviews=(data.reviews||[]).filter(r=>r.name&&r.text&&Number.isInteger(r.rating)&&r.rating>=1&&r.rating<=5);
+ const reviews=(data.reviews||[]).filter(r=>r.name&&r.text&&Number.isFinite(r.rating)&&r.rating>=1&&r.rating<=5);
  const area=$('#reviews');
  for(const r of reviews){
-   area.hidden=false;const q=node(area,'blockquote');node(q,'strong','★'.repeat(r.rating)+' · '+r.name+' · '+r.platform);node(q,'p',r.text)
+   area.hidden=false;const q=node(area,'blockquote');node(q,'strong','★ '+r.rating+'/5'+' · '+r.name+' · '+r.platform);node(q,'p',r.text)
  }
  const wrap=$('#slides'),ctrl=$('#controls'),first=wrap.firstElementChild;
  const date=new Date(Date.now()+19800000).toISOString().slice(0,10);
@@ -106,7 +106,7 @@ function highlights(data,items){
   if(!row?.heading){node(title,'br');node(title,'em',accent)}
   node(el,'p',row?.sub||sub);
   if(type==='Marketplaces')node(el,'strong',shops.join('  •  '));
-  if(type==='Reviews'){const r=reviews[0];node(el,'strong','★'.repeat(r.rating)+'  '+r.name);node(el,'p',r.text.length>90?r.text.slice(0,87)+'…':r.text)}
+  if(type==='Reviews'){const r=reviews[0];node(el,'strong','★ '+r.rating+'/5'+'  '+r.name);node(el,'p',r.text.length>90?r.text.slice(0,87)+'…':r.text)}
   node(el,'a',(row?.button||cta)+' →','cta').href=row?.url&&/^\/(?:products|about|p\/[\w-]+)(?:\?[^\s]*)?$/.test(row.url)?row.url:url;
   slides.push({el,image:row?.image,order:Number(row?.order)||slides.length+1})
  }
