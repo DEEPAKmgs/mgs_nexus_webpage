@@ -5,7 +5,7 @@ export default {
       if(!['HEAD','GET'].includes(request.method))return new Response(null,{status:405});
       const catalogue=await env.CATALOGUE.get('published','json');
       if(!catalogue?.products)return new Response(null,{status:503});
-      const paths=new Set(['/','/products']);
+      const paths=new Set(['/','/products','/about']);
       for(const item of catalogue.products){
         if(item.active===true && /^[a-zA-Z0-9_-]+$/.test(item.id||''))paths.add('/p/'+item.id);
       }
