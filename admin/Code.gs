@@ -20,6 +20,8 @@ function onOpen(){
   ui_().createMenu('MGS NEXus')
     .addItem('Add new product','addProduct').addItem('Upload product images','uploadImages')
     .addItem('Manage purchase links','editLinks').addItem('Preview product','previewProduct')
+    .addSeparator().addItem('Manage categories','manageCategories').addItem('Upload category image','categoryUpload')
+    .addItem('Manage banners','manageBanners').addItem('Upload banner image','bannerUpload').addItem('Preview banner','previewBanner').addItem('Manage reviews','manageReviews')
     .addSeparator().addItem('Validate products','validateProducts').addItem('Publish to website','publishNow')
     .addItem('Check live catalogue','checkLive').addSeparator()
     .addItem('Connections and automation','connections').addItem('Set up sheets','setup').addToUi();
@@ -48,6 +50,7 @@ function setup(){
     if(!rows_('Categories').length){
       c.getRange(2,1,4,4).setValues(['Kitchen','Home Essentials','Electronics','Accessories'].map((n,i)=>['CAT00'+(i+1),n,'',true]));
     }
+    setupDesign();
     if(!props_().getProperty('PUBLISH_TOKEN'))props_().setProperty('PUBLISH_TOKEN',Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,''));
     ss.setActiveSheet(p);
   });
@@ -79,6 +82,9 @@ function sync_(){
   }
 }
 function onEdit(e){
+  if(e&&['Reviews','Banners'].includes(e.range.getSheet().getName())){
+    locked_(()=>{reviewIds_();dirty_()});return
+  }
   if(!e||!Object.prototype.hasOwnProperty.call(HEADERS_,e.range.getSheet().getName()))return;
   if(e.range.getColumn()<=2)locked_(sync_);
   dirty_();
@@ -134,7 +140,7 @@ function catalogue_(read,analytics,preview){
   }
   return {data:{categories:categories.filter(c=>products.some(p=>p.category===c.name)),products,analytics:analytics||''},warnings};
 }
-function read_(preview){sync_();return catalogue_(rows_,props_().getProperty('ANALYTICS'),preview)}
+function read_(preview){sync_();const out=catalogue_(rows_,props_().getProperty('ANALYTICS'),preview);if(!preview)designData_(out.data);return out}
 function validateProducts(){
   const v=locked_(()=>read_());
   ui_().alert(v.data.products.length+' products ready. '+v.warnings.join('\n'));
@@ -241,7 +247,7 @@ function saveLinks(id,links){
 }
 function uploadPhoto(id,slot,file){
   if(!Number.isInteger(slot)||slot<1||slot>5||!/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(file)||file.length>6000000)throw Error('Invalid photo or file too large');
-  const n='Product Images',row=row_(n,id),old=tab_(n).getRange(row,slot+1).getValue();
+  const [n,col]=mediaTarget_(id,slot),row=mediaRow_(n,id),old=tab_(n).getRange(row,col).getValue();
   const s=props_(),cloud=s.getProperty('CLOUD_NAME'),key=s.getProperty('CLOUD_KEY'),secret=s.getProperty('CLOUD_SECRET');
   if(!cloud||!key||!secret)throw Error('Set Cloudinary details in Connections and automation.');
   const public_id='MGS-NEXUS/'+id+'/photo-'+slot+'-'+Utilities.getUuid(), timestamp=Math.floor(Date.now()/1000);
@@ -255,7 +261,7 @@ function uploadPhoto(id,slot,file){
   if(result.public_id!==public_id)throw Error('Upload receipt did not match');
   const url=image_(result.secure_url).replace('/image/upload/','/image/upload/f_auto,q_auto,c_limit,w_1080,h_1080/');
   return locked_(()=>{
-    const cell=tab_(n).getRange(row_(n,id),slot+1);
+    const cell=tab_(n).getRange(mediaRow_(n,id),col);
     if(cell.getValue()!==old)throw Error('Photo changed during upload. Refresh and check images.');
     cell.setValue(url);dirty_();return url;
   });
@@ -301,6 +307,11 @@ async function start(){
   d.cats.forEach(c=>option(category,c,c));
   action('Save draft',()=>run('createProduct',{name:name.value,category:category.value,mrp:mrp.value,price:price.value,description:description.value,featured:featured.checked}));return;
  }
+ if(mode==='Upload category image'||mode==='Upload banner image'){
+   const pick=field('Select item','select');(await run('designList',mode)).forEach(([k,v])=>option(pick,k+' · '+v,k));
+   const f=field('Choose image','file');f.accept='image/jpeg,image/png,image/webp';
+   action('Upload and save',async()=>{if(!pick.value||!f.files.length)throw Error('Select item and image');const url=await run('uploadPhoto',pick.value,1,await compress(f.files[0]));photo(url,main);return 'Image saved'});return
+ }
  if(!d.products.length){msg('Add your first product using MGS NEXus → Add new product.');return}
  const pick=field('Product','select');d.products.forEach(([id,n])=>option(pick,id+' · '+n,id));
  if(d.products.some(p=>p[0]===d.picked))pick.value=d.picked;
@@ -345,3 +356,68 @@ async function start(){
 }
 start().catch(error);
 </script></body></html>`;
+
+const designHeaders_={
+ Banners:['Banner ID','Type','Heading','Subheading','Image URL','Button','Destination path','Start date','End date','Display order','Active'],
+ Reviews:['Review ID','Customer display name','Rating','Review','Platform','Product ID','Display date','Active']
+};
+function setupDesign(){
+ const c=tab_('Categories');if(!c)throw Error('Run setup first');
+ if(!c.getRange('E1').getValue())c.getRange('E1').setValue('Display order');
+ for(const [n,h] of Object.entries(designHeaders_)){
+  let t=tab_(n)||book_().insertSheet(n);
+  if(t.getLastRow()&&t.getRange(1,1,1,h.length).getValues()[0].join('|')!==h.join('|'))throw Error('Check columns in '+n);
+  t.getRange(1,1,1,h.length).setValues([h]).setBackground('#06142c').setFontColor('#baff0a').setFontWeight('bold');t.setFrozenRows(1);t.setColumnWidths(1,h.length,154);
+  if(n==='Banners'&&t.getLastRow()<2)t.getRange(2,1,3,11).setValues([
+   ['BAN001','Brand','','','','','','','',1,true],
+   ['BAN002','Marketplaces','','','','','','','',2,true],
+   ['BAN003','Reviews','','','','','','','',3,true]]);
+  t.getRange(n==='Banners'?'K2:K':'H2:H').setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  t.getRange(n==='Banners'?'H2:I':'G2:G').setNumberFormat('yyyy-mm-dd');
+ }
+}
+function manageCategories(){book_().setActiveSheet(tab_('Categories'))}
+function manageBanners(){setupDesign();book_().setActiveSheet(tab_('Banners'))}
+function manageReviews(){setupDesign();book_().setActiveSheet(tab_('Reviews'))}
+function categoryUpload(){panel_('Upload category image')}
+function bannerUpload(){panel_('Upload banner image')}
+function designList(mode){return tab_(mode==='Upload category image'?'Categories':'Banners').getDataRange().getDisplayValues().slice(1).filter(r=>r[0]).map(r=>r.slice(0,2))}
+function mediaTarget_(id,slot){
+ if(/^CAT\d+$/.test(id))return ['Categories',3];
+ if(/^BAN\d+$/.test(id))return ['Banners',5];
+ return ['Product Images',slot+1]
+}
+function mediaRow_(n,id){
+ if(n==='Product Images')return row_(n,id);
+ const i=tab_(n).getDataRange().getValues().findIndex(r=>r[0]===id);
+ if(i<1)throw Error('Check selected ID');return i+1
+}
+function reviewIds_(){
+ const t=tab_('Reviews');if(!t)return;
+ const rows=t.getDataRange().getValues().slice(1);
+ rows.forEach((r,i)=>{if(!r[0]&&r[1])t.getRange(i+2,1).setValue(next_('REV',rows))})
+}
+function designData_(data){
+ if(!tab_('Banners')||!tab_('Reviews'))return;
+ reviewIds_();
+ const cats=tab_('Categories').getDataRange().getValues();
+ data.categories.forEach(c=>c.order=Number((cats.find(r=>r[1]===c.name)||[])[4])||9999);
+ const date=v=>v instanceof Date?Utilities.formatDate(v,'Asia/Kolkata','yyyy-MM-dd'):String(v||'');
+ data.banners=tab_('Banners').getDataRange().getValues().slice(1).filter(r=>r[0]).map(([id,type,heading,sub,image,button,url,a,b,order,active])=>{
+  if(active!==true)return {type,active:false};
+  if((a&&!/^\d{4}-\d\d-\d\d$/.test(date(a)))||(b&&!/^\d{4}-\d\d-\d\d$/.test(date(b)))||(a&&b&&date(a)>date(b)))throw Error('Check dates '+id);
+  if(url&&!/^\/(products|about|p\/[\w-]+)(\?[^\s]*)?$/.test(url))throw Error('Use an internal destination path '+id);
+  return {type,heading,sub,image:image?image_(image):'',button,url,start:date(a),end:date(b),order,active:true}
+ });
+ data.reviews=tab_('Reviews').getDataRange().getValues().slice(1).filter(r=>r[7]===true).map(([id,name,rating,text,platform,product,day])=>{
+  if(!name||!text||!platform||!Number.isInteger(rating)||rating<1||rating>5)throw Error('Check review '+id);
+  return {name:String(name),rating,text:String(text),platform:String(platform),product,date:date(day)}
+ })
+}
+function previewBanner(){
+ const t=tab_('Banners'),r=book_().getActiveRange();
+ if(!t||r.getSheet().getName()!=='Banners'||r.getRow()<2)return ui_().alert('Select a banner row first');
+ const v=t.getRange(r.getRow(),1,1,11).getDisplayValues()[0];
+ const tpl=HtmlService.createTemplate('<body style="background:#06142c;color:white;font:16px Arial"><h2><?= v[2]||v[1] ?></h2><p><?= v[3] ?></p><? if(v[4]){ ?><img width="360" src="<?= v[4] ?>"><? } ?><p><?= v[5] ?> <?= v[6] ?></p><small>Blank fields use website defaults. Visibility depends on dates and content.</small></body>');
+ tpl.v=v;ui_().showModalDialog(tpl.evaluate().setHeight(420),'Banner content')
+}

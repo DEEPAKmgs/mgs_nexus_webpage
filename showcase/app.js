@@ -80,10 +80,70 @@ function detail(p){
   dialog.showModal();dialog.scrollTop=0;
   measure('view_item',p);
 }
+const params=new URLSearchParams(location.search),savedOnly=!home&&params.get('saved')==='1';
+let wishes=new Set();
+try{wishes=new Set(JSON.parse(localStorage.getItem('mgs.wishes')||'[]'))}catch{}
+function highlights(data,items){
+ const box=$('#slider');if(!box)return;
+ const shops=vendors.slice(0,3).filter((_,i)=>items.some(p=>destination(p,i)));
+ const reviews=(data.reviews||[]).filter(r=>r.name&&r.text&&Number.isInteger(r.rating)&&r.rating>=1&&r.rating<=5);
+ const area=$('#reviews');
+ for(const r of reviews){
+   area.hidden=false;const q=node(area,'blockquote');node(q,'strong','★'.repeat(r.rating)+' · '+r.name+' · '+r.platform);node(q,'p',r.text)
+ }
+ const wrap=$('#slides'),ctrl=$('#controls'),first=wrap.firstElementChild;
+ const date=new Date(Date.now()+19800000).toISOString().slice(0,10);
+ const defaults=[
+ ['Brand','Smart shopping.','Simple living.','Everyday essentials & digital products','Explore products','/products'],
+ ['Marketplaces','One brand.','Multiple platforms.','Order our products on','Shop now','/products?market=1'],
+ ['Reviews','Real customers.','Real experiences.','What customers say','Read reviews','#reviews']];
+ let slides=[];
+ for(const [type,line,accent,sub,cta,url] of defaults){
+  const row=data.banners?.find(r=>r.type===type);
+  if(row&&(!row.active||row.start>date||(row.end&&row.end<date)))continue;
+  if(type==='Marketplaces'&&!shops.length||type==='Reviews'&&!reviews.length)continue;
+  const el=node(wrap,'div','','slide'),title=node(el,type==='Brand'?'h1':'h2',row?.heading||line);
+  if(!row?.heading){node(title,'br');node(title,'em',accent)}
+  node(el,'p',row?.sub||sub);
+  if(type==='Marketplaces')node(el,'strong',shops.join('  •  '));
+  if(type==='Reviews'){const r=reviews[0];node(el,'strong','★'.repeat(r.rating)+'  '+r.name);node(el,'p',r.text.length>90?r.text.slice(0,87)+'…':r.text)}
+  node(el,'a',(row?.button||cta)+' →','cta').href=row?.url&&/^\/(?:products|about|p\/[\w-]+)(?:\?[^\s]*)?$/.test(row.url)?row.url:url;
+  slides.push({el,image:row?.image,order:Number(row?.order)||slides.length+1})
+ }
+ if(!slides.length)return;
+ first.remove();slides.sort((a,b)=>a.order-b.order);
+ let i=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,start=0,timer;
+ const dots=[];
+ function show(n){
+  i=(n+slides.length)%slides.length;
+  slides.forEach(({el},k)=>{el.hidden=k!==i;dots[k]?.setAttribute('aria-pressed',String(k===i))});
+  let img=slides[i].image;
+  box.style.setProperty('--picture',/^https:\/\/res\.cloudinary\.com\/[\w.,/=-]+$/.test(img)?'url("'+img+'")':'url("/hero.jpg")');
+  clearTimeout(timer);if(!paused&&slides.length>1)timer=setTimeout(()=>show(i+1),5000)
+ }
+ function control(label,text,cb){const b=node(ctrl,'button',text);b.setAttribute('aria-label',label);b.onclick=cb;return b}
+ if(slides.length>1){
+  control('Previous slide','‹',()=>show(i-1));
+  slides.forEach((_,k)=>dots.push(control('Slide '+(k+1),'●',()=>show(k))));
+  control('Next slide','›',()=>show(i+1));
+  const pause=control('Toggle autoplay',paused?'▶':'Ⅱ',()=>{paused=!paused;pause.textContent=paused?'▶':'Ⅱ';show(i)});
+  box.ontouchstart=e=>start=e.touches[0].clientX;
+  box.ontouchend=e=>{let dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>50)show(i-Math.sign(dx))};
+  wrap.onfocusin=()=>clearTimeout(timer);wrap.onfocusout=()=>show(i)
+ }
+ show(0)
+}
 function card(p){
   const article=node($('#cards'),'article','','card');
   const a=node(article,'a','','photo');a.href=productPath(p);
   photo(a,p.images[0],p.name);
+  const heart=node(article,'button','','like');
+  function update(){heart.textContent=wishes.has(p.id)?'♥':'♡';heart.setAttribute('aria-pressed',String(wishes.has(p.id)));heart.setAttribute('aria-label','Wishlist '+p.name)}
+  update();heart.onclick=()=>{
+   if(wishes.has(p.id))wishes.delete(p.id);else wishes.add(p.id);
+   try{localStorage.setItem('mgs.wishes',JSON.stringify([...wishes]))}catch{}
+   update();if(savedOnly)$('input').dispatchEvent(new Event('input'))
+  };
   const discount=Math.floor(100*(p.mrp-p.sellingPrice)/p.mrp);
   if(discount>0)node(a,'span',discount+'% OFF','discount');
   node(article,'small',p.category);
@@ -98,6 +158,14 @@ function card(p){
 function start(data){
   metrics.init(data.analytics);
   const items=data.products.filter(p=>p.active===true&&p.images?.length);
+  if(home)highlights(data,items);
+  else{
+   $('input').value=params.get('q')||'';
+   if(savedOnly||params.has('market')){
+     $('h1').textContent=savedOnly?'My wishlist':'Marketplace products';
+     node($('.intro div'),'a','View all products →').href='/products';
+   }
+  }
   if(!items.length){
     if(home){
       $('.cta').textContent='Find us on Google';$('.cta').href=$('footer a').href;
@@ -109,21 +177,22 @@ function start(data){
   const categories=[...new Set(items.map(p=>p.category))];
   let category=new URLSearchParams(location.search).get('category');
   if(!categories.includes(category))category='';
+  categories.sort((a,b)=>{const order=c=>Number(data.categories?.find(x=>x.name===c)?.order)||9999;return order(a)-order(b)});
   let limit=12;
   function render(){
     const grid=$('#cards');grid.replaceChildren();
     let list=items.filter(p=>p.featured).slice(0,8);
     if(home){
-      if(!list.length){$('#products h2').textContent='Latest products';list=items.slice(-8).reverse()}
+      if(!list.length)list=items.slice(-8).reverse();else $('#products h2').textContent='Featured products'
       statusLine.hidden=true;
     }else{
       const query=$('input').value.toLowerCase().trim();
-      list=items.filter(p=>(!category||p.category===category)&&[p.name,p.id,p.description,p.category].join(' ').toLowerCase().includes(query));
+      list=items.filter(p=>(!savedOnly||wishes.has(p.id))&&(!params.has("market")||[0,1,2].some(i=>destination(p,i)))&&(!category||p.category===category)&&[p.name,p.id,p.description,p.category].join(' ').toLowerCase().includes(query));
       const sort=$('select').value;
       if(sort==='new')list.sort((a,b)=>b.id.localeCompare(a.id,'en',{numeric:true}));
       else list.sort((a,b)=>sort==='featured'?Number(b.featured)-Number(a.featured):(a.sellingPrice-b.sellingPrice)*(sort==='low'?1:-1));
       for(const btn of $('#filters').children)btn.setAttribute('aria-pressed',String(btn.value===category));
-      statusLine.textContent=list.length?list.length+' product'+(list.length===1?'':'s'):'No matching products. Try a different search or category.';
+      statusLine.textContent=list.length?list.length+' product'+(list.length===1?'':'s'):savedOnly?'No matching favourites. Tap a heart to save products on this device.':'No matching products. Try a different search or category.';
       $('#more').hidden=list.length<=limit;list=list.slice(0,limit);
     }
     list.forEach(card);

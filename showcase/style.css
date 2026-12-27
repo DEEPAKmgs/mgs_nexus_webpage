@@ -106,3 +106,29 @@ main,footer{padding:28px 0}.all{padding:0;border:none}.row{flex-wrap:wrap;gap:12
 }
 @media(max-width:390px){nav{gap:10px;font-size:12px}.brand{font-size:16px}.option{font-size:13px;padding:9px;gap:5px}.option i{font-size:10px}.buy{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+footer .row{flex-wrap:wrap;gap:16px;font-size:14px}footer a{overflow-wrap:anywhere}
+.chat{position:fixed;right:16px;bottom:16px;z-index:2;display:grid;place-items:center;width:50px;height:50px;background:#008957;border-radius:50%;box-shadow:0 4px 15px #0013}
+.top .brand img{width:48px;vertical-align:middle;margin-right:6px}.top form{margin-left:3%;width:29%}.top input{width:100%;color:var(--ink)}.saved{font-size:29px}
+#slider{position:relative;isolation:isolate;background:linear-gradient(90deg,#030e25 32%,transparent 66%),var(--picture,url('/hero.jpg')) right center / auto 118% no-repeat,#030e25;touch-action:pan-y}
+#slides,#controls{width:min(1160px,90%);margin:auto}
+.slide{min-height:clamp(335px,31vw,470px);width:55%;display:flex;flex-direction:column;align-items:start;justify-content:center;padding:34px 0 58px}
+.slide h1,.slide h2{font-size:clamp(36px,4.8vw,68px);line-height:1.04;margin:0 0 14px}
+.slide em{color:var(--lime);font-style:normal}.slide p{margin:0 0 10px;max-width:92%;font-size:18px}
+#controls{position:absolute;bottom:10px;left:0;right:0;display:flex;gap:3px;align-items:center}
+#controls button{color:white;background:#03112977;border:0;padding:0;width:32px;height:32px;font-size:18px}
+#controls button[aria-pressed=true],#controls button:hover{color:var(--lime)}
+.sectionTitle,#products h2{font-size:clamp(24px,3vw,35px);font-weight:800;letter-spacing:-.045em}
+#tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;margin:14px 0 36px}
+#tiles a{flex-direction:column;border:none;gap:7px;padding:0;text-align:center}
+#tiles img{width:100%;height:auto;aspect-ratio:1.46;object-fit:cover;border-radius:14px;background:#f2f4f8}
+.card{box-shadow:0 3px 14px #06142c12;border-radius:15px;padding:0 12px 12px}
+.photo{margin:0 -12px 10px;border-radius:14px}.buy{justify-content:center;border-radius:9px}.buy:enabled:after{display:none}
+.like{position:absolute;right:8px;top:8px;font-size:24px;line-height:1;padding:6px;background:#ffffffeb;border:0;width:36px;height:36px}.like[aria-pressed=true]{color:#c42352}
+#reviews blockquote{margin:12px 0;padding:20px;background:#f4f7fb;border-radius:16px;overflow-wrap:anywhere}
+@media(max-width:900px){#slider{background-size:cover,72% auto;background-position:center,right center}#tiles{grid-template-columns:repeat(3,1fr)}.top form{margin:0}.top .brand img{display:none}}
+@media(max-width:680px){
+.top{flex-wrap:wrap;gap:10px;padding:10px 0}.top>a[aria-current]{display:none}.top form{order:5;width:100%}.top input{padding:8px 14px;font-size:16px}.top .brand{font-size:16px}
+#slider{background-size:cover,84% auto;background-position:center,right bottom;background-image:linear-gradient(155deg,#030e25 22%,#030e25dd 40%,transparent 70%),var(--picture,url('/hero.jpg'))}
+.slide{width:100%;min-height:clamp(330px,83vw,410px);justify-content:start;padding:24px 0 120px}.slide p{font-size:14px;max-width:70%}.slide .cta{font-size:13px;padding:10px 15px;margin-top:5px}
+#tiles{gap:12px 8px}#tiles a{font-size:12px}#tiles img{aspect-ratio:1.12}.card{padding:0 7px 9px}.photo{margin:0 -7px 7px}.all{font-size:12px;padding:6px 10px}.card h3{font-size:15px}
+}
